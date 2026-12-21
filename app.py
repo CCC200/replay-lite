@@ -1,5 +1,4 @@
 from flask import Flask, g, request, abort
-from markupsafe import escape
 import sqlite3, config, json
 
 app = Flask(__name__)
@@ -7,7 +6,8 @@ app = Flask(__name__)
 @app.before_request
 def init():
     if request.method == 'POST':
-        if request.json.get('secret') != config.secret:
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict) or body.get('secret') != config.secret:
             abort(403)
     conn = sqlite3.connect('replays.db')
     conn.execute("PRAGMA busy_timeout = 5000;")
@@ -27,24 +27,37 @@ def main():
 @app.get('/view/<replay_id>')
 def view_replay(replay_id):
     conn:sqlite3.Connection = getattr(g, 'conn')
-    res = conn.execute(f"SELECT replay_data FROM replays WHERE replay_id='{escape(replay_id)}'")
+    res = conn.execute("SELECT replay_data FROM replays WHERE replay_id = ?", (replay_id,))
     data = res.fetchone()
     if not data:
-        abort(400)
-    return { 'data': json.loads(data[0]) }, 200
+        abort(404)
+    try:
+        replay_data = json.loads(data[0])
+    except (TypeError, ValueError) as e:
+        print(f'DB ERROR: {e}')
+        abort(500)
+    return { 'data': replay_data }, 200
 
 @app.post('/upload')
 def upload_replay():
-    replay_id = request.json.get('replay_id')
-    replay_data = request.json.get('replay_data')
+    body = request.get_json(silent=True) or {}
+    replay_id = body.get('replay_id')
+    replay_data = body.get('replay_data')
     if not replay_id or not replay_data:
-        abort(401)
+        abort(400)
+    if not isinstance(replay_data, str):
+        replay_data = json.dumps(replay_data)
     conn:sqlite3.Connection = getattr(g, 'conn')
     try:
-        conn.execute("INSERT INTO replays(replay_id, replay_data) VALUES(?,?)", (replay_id, replay_data))
+        conn.execute(
+            "INSERT INTO replays(replay_id, replay_data) VALUES(?, ?) "
+            "ON CONFLICT(replay_id) DO UPDATE SET replay_data = excluded.replay_data",
+            (replay_id, replay_data),
+        )
         conn.commit()
-    except:
-        abort(400)
+    except sqlite3.Error as e:
+        print(f'DB ERROR: {e}')
+        abort(500)
     return '', 200
 
 # db setup
