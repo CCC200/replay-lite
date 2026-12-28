@@ -209,6 +209,10 @@ def replay_metadata(data, include_password=False):
         private = int(data.get('private') or 0)
     except (TypeError, ValueError):
         private = 0
+    try:
+        views = int(data.get('views') or 0)
+    except (TypeError, ValueError):
+        views = 0
     password = data.get('password') or None
     if private == 1 and not password:
         private = 2
@@ -218,6 +222,7 @@ def replay_metadata(data, include_password=False):
         'formatid': str(data.get('formatid') or to_id(data.get('format'))),
         'players': players,
         'uploadtime': int(data.get('uploadtime') or 0),
+        'views': views,
         'rating': rating,
         'private': private,
     }

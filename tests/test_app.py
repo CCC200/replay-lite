@@ -170,6 +170,21 @@ def test_recent_filters_sorts_and_before(client):
     assert get(client, '/recent?before=nope').status_code == 400
 
 
+def test_list_metadata_includes_views(client):
+    assert upload(client, make_replay('gen9ou-801', views=5, uploadtime=100)).status_code == 200
+    assert upload(client, make_replay('gen9ou-802', views=0, uploadtime=200)).status_code == 200
+
+    recent = get(client, '/recent').get_json()['data']
+    assert [(result['id'], result['views']) for result in recent] == [
+        ('gen9ou-802', 0),
+        ('gen9ou-801', 5),
+    ]
+
+    assert post(client, '/viewcount', {'replay_id': 'gen9ou-801'}).get_json() == {'views': 6}
+    searched = get(client, '/search?format=gen9ou&username=alice').get_json()['data']
+    assert {result['id']: result['views'] for result in searched}['gen9ou-801'] == 6
+
+
 def test_auto_hidden_replays_are_unlisted(client):
     assert upload(client, make_replay('gen9ou-206', private=10, uploadtime=600)).status_code == 200
     assert get(client, '/view/gen9ou-206').status_code == 200
